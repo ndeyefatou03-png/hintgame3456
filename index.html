@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ヒント公開アプリ</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --bg: #0a0a12;
+    --surface: #12121e;
+    --border: #2a2a45;
+    --accent: #7c3aed;
+    --accent2: #06b6d4;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --glow: rgba(124, 58, 237, 0.4);
+    --glow2: rgba(6, 182, 212, 0.3);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Zen Kaku Gothic New', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at 20% 50%, rgba(124,58,237,0.08) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 20%, rgba(6,182,212,0.06) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 600px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+  }
+
+  .title {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(18px, 4vw, 28px);
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    text-align: center;
+    background: linear-gradient(135deg, var(--accent2), var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-shadow: none;
+    filter: drop-shadow(0 0 20px var(--glow));
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    margin-top: -16px;
+    text-align: center;
+  }
+
+  /* Upload Zone */
+  .upload-zone {
+    width: 100%;
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .upload-zone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(124,58,237,0.03), rgba(6,182,212,0.03));
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .upload-zone:hover::before { opacity: 1; }
+  .upload-zone:hover {
+    border-color: var(--accent);
+    box-shadow: 0 0 30px var(--glow);
+  }
+
+  .upload-zone.dragging {
+    border-color: var(--accent2);
+    box-shadow: 0 0 40px var(--glow2);
+    transform: scale(1.01);
+  }
+
+  .upload-icon {
+    font-size: 48px;
+    margin-bottom: 12px;
+    display: block;
+  }
+
+  .upload-text {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+
+  .upload-hint {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  #fileInput { display: none; }
+
+  /* Canvas area */
+  .canvas-wrapper {
+    width: 100%;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .canvas-wrapper.active { display: flex; }
+
+  .stage-badge {
+    font-family: 'Orbitron', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .stage-value {
+    font-family: 'Orbitron', monospace;
+    font-size: 36px;
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--accent2), var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 12px var(--glow));
+  }
+
+  .stage-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .canvas-frame {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px var(--border), 0 20px 60px rgba(0,0,0,0.5);
+    transition: box-shadow 0.4s;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .canvas-frame:hover {
+    box-shadow: 0 0 0 1px var(--accent), 0 20px 60px rgba(0,0,0,0.5), 0 0 40px var(--glow);
+  }
+
+  .canvas-frame canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  /* Overlay hint on canvas */
+  .click-hint {
+    position: absolute;
+    bottom: 12px;
+    right: 12px;
+    background: rgba(10,10,18,0.85);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+
+  /* Progress bar */
+  .progress-section {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .progress-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: 'Orbitron', monospace;
+    letter-spacing: 0.1em;
+  }
+
+  .progress-track {
+    width: 100%;
+    height: 6px;
+    background: var(--surface);
+    border-radius: 99px;
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    box-shadow: 0 0 10px var(--glow);
+    transition: width 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    width: 0%;
+  }
+
+  /* Steps indicator */
+  .steps {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .step {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Orbitron', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    transition: all 0.4s;
+    position: relative;
+  }
+
+  .step.done {
+    border-color: var(--accent2);
+    color: var(--accent2);
+    box-shadow: 0 0 12px var(--glow2);
+  }
+
+  .step.current {
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 16px var(--glow);
+    animation: pulse-ring 2s infinite;
+  }
+
+  @keyframes pulse-ring {
+    0%, 100% { box-shadow: 0 0 10px var(--glow); }
+    50% { box-shadow: 0 0 24px var(--glow), 0 0 40px var(--glow); }
+  }
+
+  .step-connector {
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+    transition: background 0.4s;
+  }
+
+  .step-connector.done {
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    box-shadow: 0 0 6px var(--glow2);
+  }
+
+  /* Buttons */
+  .btn-row {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 14px 20px;
+    border-radius: 10px;
+    border: none;
+    font-family: 'Zen Kaku Gothic New', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.05em;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #5b21b6);
+    color: #fff;
+    box-shadow: 0 4px 20px rgba(124,58,237,0.35);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(124,58,237,0.5);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+
+  .btn-ghost:hover {
+    color: var(--text);
+    border-color: var(--muted);
+    background: rgba(255,255,255,0.03);
+  }
+
+  /* Complete state */
+  .complete-msg {
+    display: none;
+    text-align: center;
+    padding: 16px 24px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(124,58,237,0.1), rgba(6,182,212,0.1));
+    border: 1px solid rgba(124,58,237,0.3);
+    font-size: 14px;
+    color: var(--accent2);
+    letter-spacing: 0.05em;
+    font-weight: 700;
+  }
+
+  .complete-msg.show { display: block; }
+
+  /* Reveal flash */
+  @keyframes reveal-flash {
+    0% { box-shadow: 0 0 0 1px var(--accent2), 0 0 60px var(--glow2), 0 20px 60px rgba(0,0,0,0.5); }
+    100% { box-shadow: 0 0 0 1px var(--border), 0 20px 60px rgba(0,0,0,0.5); }
+  }
+
+  .canvas-frame.flashing {
+    animation: reveal-flash 0.8s ease-out forwards;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div>
+    <div class="title">HINT REVEALER</div>
+    <div class="subtitle">アキネーター ヒント公開システム</div>
+  </div>
+
+  <!-- Upload -->
+  <div class="upload-zone" id="uploadZone">
+    <span class="upload-icon">🖼️</span>
+    <div class="upload-text">画像をドロップ、またはクリックして選択</div>
+    <div class="upload-hint">PNG, JPG, GIF, WebP 対応</div>
+    <input type="file" id="fileInput" accept="image/*">
+  </div>
+
+  <!-- Canvas area -->
+  <div class="canvas-wrapper" id="canvasWrapper">
+    <div class="stage-header">
+      <div class="stage-badge">公開レベル</div>
+      <div class="stage-value" id="stageValue">0 / 8</div>
+    </div>
+
+    <div class="canvas-frame" id="canvasFrame">
+      <canvas id="revealCanvas"></canvas>
+      <div class="click-hint" id="clickHint">クリックで公開 👆</div>
+    </div>
+
+    <!-- Steps -->
+    <div style="width:100%; display:flex; flex-direction:column; gap:10px; align-items:center">
+      <div class="steps" id="stepsRow">
+        <div class="step" id="step1">1</div>
+        <div class="step-connector" id="conn1"></div>
+        <div class="step" id="step2">2</div>
+        <div class="step-connector" id="conn2"></div>
+        <div class="step" id="step3">3</div>
+        <div class="step-connector" id="conn3"></div>
+        <div class="step" id="step4">完全</div>
+      </div>
+
+      <div class="progress-section">
+        <div class="progress-labels">
+          <span>0%</span>
+          <span id="pctLabel">0%</span>
+          <span>100%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="complete-msg" id="completeMsg">🎉 全て公開されました！答えはわかりましたか？</div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="revealBtn">▶ 次のヒントを公開</button>
+      <button class="btn btn-ghost" id="resetBtn">↺ リセット</button>
+    </div>
+
+    <button class="btn btn-ghost" id="changeImageBtn" style="width:100%">📁 別の画像に変更</button>
+  </div>
+</div>
+
+<script>
+  const uploadZone = document.getElementById('uploadZone');
+  const fileInput = document.getElementById('fileInput');
+  const canvasWrapper = document.getElementById('canvasWrapper');
+  const canvas = document.getElementById('revealCanvas');
+  const ctx = canvas.getContext('2d');
+  const stageValue = document.getElementById('stageValue');
+  const progressFill = document.getElementById('progressFill');
+  const pctLabel = document.getElementById('pctLabel');
+  const revealBtn = document.getElementById('revealBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const changeImageBtn = document.getElementById('changeImageBtn');
+  const completeMsg = document.getElementById('completeMsg');
+  const canvasFrame = document.getElementById('canvasFrame');
+  const clickHint = document.getElementById('clickHint');
+
+  // Stages: 1/8, 2/8 (=1/4), 4/8 (=1/2), 8/8 (full)
+  // Fraction of total pixels revealed per stage
+  const STAGES = [0, 1/8, 2/8, 4/8, 8/8];
+  const STAGE_LABELS = ['0 / 8', '1 / 8', '2 / 8', '4 / 8', '8 / 8'];
+  const STAGE_PCT = [0, 12.5, 25, 50, 100];
+  const STEP_IDS = ['step1','step2','step3','step4'];
+  const CONN_IDS = ['conn1','conn2','conn3'];
+
+  let originalImg = null;
+  let currentStage = 0;
+  let blockMap = []; // grid of revealed status
+  let GRID_COLS, GRID_ROWS, BLOCK_W, BLOCK_H;
+
+  // ---- Upload handlers ----
+  uploadZone.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', e => { if (e.target.files[0]) loadImage(e.target.files[0]); });
+
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragging'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragging'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadZone.classList.remove('dragging');
+    if (e.dataTransfer.files[0]) loadImage(e.dataTransfer.files[0]);
+  });
+
+  function loadImage(file) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      originalImg = img;
+      setupCanvas(img);
+      uploadZone.style.display = 'none';
+      canvasWrapper.classList.add('active');
+      currentStage = 0;
+      initBlockMap();
+      renderStage();
+      updateUI();
+    };
+    img.src = url;
+  }
+
+  function setupCanvas(img) {
+    // Responsive max width
+    const maxW = Math.min(560, window.innerWidth - 40);
+    const ratio = img.height / img.width;
+    canvas.width = maxW;
+    canvas.height = Math.round(maxW * ratio);
+
+    // Grid: 16x16 blocks
+    GRID_COLS = 16;
+    GRID_ROWS = Math.max(8, Math.round(GRID_COLS * ratio));
+    BLOCK_W = canvas.width / GRID_COLS;
+    BLOCK_H = canvas.height / GRID_ROWS;
+  }
+
+  function initBlockMap() {
+    blockMap = [];
+    for (let r = 0; r < GRID_ROWS; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        blockMap.push({ r, c, revealed: false });
+      }
+    }
+    shuffle(blockMap);
+  }
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  }
+
+  function renderStage() {
+    const totalBlocks = blockMap.length;
+    const targetRevealed = Math.round(STAGES[currentStage] * totalBlocks);
+
+    // Draw dark background
+    ctx.fillStyle = '#0a0a12';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Draw image blocks that are revealed
+    ctx.drawImage(originalImg, 0, 0, canvas.width, canvas.height);
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+    // Rebuild: start with dark, reveal only chosen blocks
+    ctx.fillStyle = '#0a0a12';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    for (let i = 0; i < targetRevealed; i++) {
+      const { r, c } = blockMap[i];
+      const x = Math.floor(c * BLOCK_W);
+      const y = Math.floor(r * BLOCK_H);
+      const w = Math.ceil(BLOCK_W) + 1;
+      const h = Math.ceil(BLOCK_H) + 1;
+      ctx.putImageData(imgData, 0, 0, x, y, w, h);
+    }
+
+    // Draw grid lines on hidden blocks for effect
+    ctx.strokeStyle = 'rgba(124,58,237,0.08)';
+    ctx.lineWidth = 0.5;
+    for (let r = 0; r < GRID_ROWS; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        ctx.strokeRect(c * BLOCK_W, r * BLOCK_H, BLOCK_W, BLOCK_H);
+      }
+    }
+  }
+
+  function updateUI() {
+    stageValue.textContent = STAGE_LABELS[currentStage];
+    const pct = STAGE_PCT[currentStage];
+    progressFill.style.width = pct + '%';
+    pctLabel.textContent = pct + '%';
+
+    // Steps
+    STEP_IDS.forEach((id, i) => {
+      const el = document.getElementById(id);
+      el.className = 'step';
+      if (i < currentStage) el.classList.add('done');
+      else if (i === currentStage) el.classList.add('current');
+    });
+
+    CONN_IDS.forEach((id, i) => {
+      const el = document.getElementById(id);
+      el.className = 'step-connector';
+      if (i < currentStage) el.classList.add('done');
+    });
+
+    const complete = currentStage >= STAGES.length - 1;
+    revealBtn.disabled = complete;
+    completeMsg.classList.toggle('show', complete);
+    clickHint.style.opacity = complete ? '0' : '1';
+  }
+
+  // Click on canvas also reveals
+  canvasFrame.addEventListener('click', () => {
+    if (currentStage < STAGES.length - 1) revealNext();
+  });
+
+  revealBtn.addEventListener('click', () => {
+    if (currentStage < STAGES.length - 1) revealNext();
+  });
+
+  function revealNext() {
+    currentStage++;
+    renderStage();
+    updateUI();
+    // Flash animation
+    canvasFrame.classList.remove('flashing');
+    void canvasFrame.offsetWidth;
+    canvasFrame.classList.add('flashing');
+    setTimeout(() => canvasFrame.classList.remove('flashing'), 800);
+  }
+
+  resetBtn.addEventListener('click', () => {
+    currentStage = 0;
+    shuffle(blockMap);
+    renderStage();
+    updateUI();
+    completeMsg.classList.remove('show');
+  });
+
+  changeImageBtn.addEventListener('click', () => {
+    canvasWrapper.classList.remove('active');
+    uploadZone.style.display = '';
+    fileInput.value = '';
+    originalImg = null;
+    currentStage = 0;
+    completeMsg.classList.remove('show');
+  });
+</script>
+</body>
+</html>
